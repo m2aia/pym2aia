@@ -3,6 +3,7 @@ from os import times
 from time import time
 from typing import *
 from . import ImzMLReader
+from .Tolerance import Tolerance, ToleranceLike, _resolve_legacy_tolerance
 import hashlib
 import pathlib
 import numpy as np
@@ -77,11 +78,10 @@ class SpectrumDataset(BaseDataSet):
     def find_nearest_indices(self, centroids: np.array, xaxis: np.array):
         return np.array([np.argmin(np.abs(xaxis - mz)) for mz in centroids])
 
-    def find_subrange_indices(self, xs, center_index, tolerance, is_ppm):
+    def find_subrange_indices(self, xs, center_index, tolerance: Tolerance):
         # Calculate the lower and upper bounds based on the index and tolerance
         center_value = xs[center_index]
-        if is_ppm:
-            tol = xs[center_index] * tolerance * 10e-6
+        tol = tolerance.half_width(center_value)
 
         lower_bound = center_value - tol
         upper_bound = center_value + tol
@@ -108,8 +108,8 @@ class SpectrumDataset(BaseDataSet):
                  sampling_masks:List[np.array] = None,
                  exclude_labels:List[int] = [],
                  spectrum_mask_indices:List[int] = None,
-                 tolerance:np.float32=None, 
-                 is_tolerance_in_ppm:bool=True, 
+                 tolerance:ToleranceLike=None, 
+                 is_tolerance_in_ppm:bool=None, 
                  label_map: Dict = None,
                  shape:Tuple = None, 
                  transform_data = None, 
@@ -126,7 +126,8 @@ class SpectrumDataset(BaseDataSet):
             exclude_labels (List[np.int32]): A list of labels which are excluded.
             spectrum_mask_indices (np.array, optional): A list of indices along the x axis (indices of m/z values). If None, the whole spectra with all m/z values is loaded. Defaults to None.
             shape (Tuple, optional): The shape can be used to query a neighborhood around a given spectrum/pixel. For example if shape is set to (-1,5,5), a 5x5 neighborhood is sampled around a queried pixel position. If shape is set to (-1,) the shape size is set to either the number of indices given in the spectrum_mask_indices or is set to hew whole spectrum depth. Defaults to (-1,).
-            tolerance (int, optional): if spectrum_mask_indices is used, a tolerance can be set to apply a reduce function around the indices. Defaults to 20.
+            tolerance (Tolerance, optional): if spectrum_mask_indices is used, a tolerance such as m2aia.ppm(20) or m2aia.Da(0.05) can be set to apply a reduce function around the indices. Defaults to None.
+            is_tolerance_in_ppm (bool, optional): Deprecated, pass a Tolerance instead. A plain number tolerance is read as ppm unless this is False.
             reduce_function (function, optional): Reduce function if tolerance is set. Defaults to numpy.mean.
             transforms (Function, optional): A transformation can pe applied to a given spectrum using e.g. the transforms of torchvision. Defaults to None.
             buffer_type (str, optional): During querying the images it is possible to buffer queried spectra in memory to provide a fast access to upcoming queries e.g. in the next epoch. Defaults to 'memory'. Disable by setting it to None.
@@ -136,8 +137,9 @@ class SpectrumDataset(BaseDataSet):
         # track member variables        
         self.shape = shape
         self.spectrum_mask_indices = spectrum_mask_indices
-        self.tolerance = tolerance
-        self.is_ppm = is_tolerance_in_ppm
+        legacy_unit = None if is_tolerance_in_ppm is None else ("ppm" if is_tolerance_in_ppm else "da")
+        self.tolerance = _resolve_legacy_tolerance(tolerance, legacy_unit, default_unit="ppm",
+                                                   unit_parameter="is_tolerance_in_ppm")
         self.x_hws = 0
         self.y_hws = 0
         self.xs = self.images[0].GetXAxis()
@@ -151,8 +153,8 @@ class SpectrumDataset(BaseDataSet):
         
         
 
-        if self.tolerance and self.spectrum_mask_indices is not None:
-            self.ranges = [self.find_subrange_indices(self.xs, index, self.tolerance, self.is_ppm) for index in self.spectrum_mask_indices]
+        if self.tolerance is not None and self.spectrum_mask_indices is not None:
+            self.ranges = [self.find_subrange_indices(self.xs, index, self.tolerance) for index in self.spectrum_mask_indices]
         else:
             self.tolerance = None
             self.ranges = None
@@ -363,24 +365,24 @@ class SpectrumDataset(BaseDataSet):
 class IonImageDataset(BaseDataSet):
     def __init__(self, images : List[ImzMLReader], 
                        centroids:List[float], 
-                       tolerance:float, 
-                       tolerance_type:str='ppm', 
+                       tolerance:ToleranceLike, 
+                       tolerance_type:str=None, 
                        buffer_type='memory', 
                        transforms=None)-> None:
         super().__init__(images, buffer_type)
         self.elements = centroids
-        self.tolerance = tolerance
-        self.tolerance_type = tolerance_type
+        # tolerance_type is deprecated: pass m2aia.ppm(...) or m2aia.Da(...) as tolerance
+        self.tolerance = _resolve_legacy_tolerance(tolerance, tolerance_type, default_unit="ppm",
+                                                   unit_parameter="tolerance_type")
+        if self.tolerance is None:
+            raise ValueError("IonImageDataset requires a tolerance, e.g. m2aia.ppm(10).")
         self.transforms = transforms
         self.buffer = [{} for _ in images]
         
 
 
     def get_tolerance(self, c): 
-        if self.tolerance_type == "ppm":
-            return c * self.tolerance * 10e-6
-        else:
-            return self.tolerance
+        return self.tolerance.half_width(c)
 
     def make_buffered_image(self, index):
         c = self.elements[index%len(self.elements)]

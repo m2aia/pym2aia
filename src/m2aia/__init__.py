@@ -1,3 +1,4 @@
+from .Tolerance import Tolerance, ppm, Da, as_tolerance
 from .ImzMLReader import *
 from .Generators import *
 from .Dataset import *

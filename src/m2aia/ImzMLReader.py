@@ -6,6 +6,7 @@ import numpy as np
 import SimpleITK as sitk
 
 from .Library import get_library
+from .Tolerance import Tolerance, ToleranceLike, as_tolerance, _UNIT_IDS
 
 
 class m2Normalization(str, Enum):
@@ -319,23 +320,28 @@ class ImzMLReader(object):
         arg = create_string_buffer(strategy.encode())
         self.lib.SetImageSmoothing(self.handle, arg)
 
-    def SetTolerance(self, tol: np.float32):
+    def SetTolerance(self, tol: ToleranceLike):
         '''
-        Set the tolerance value.
+        Set the default tolerance used by :meth:`GetArray` and :meth:`GetImage` when no tolerance is passed.
 
-        :param tol: np.float32
-            The tolerance value to be set.
+        :param tol: a tolerance with unit, e.g. ``m2aia.ppm(10)`` or ``m2aia.Da(0.01)``.
+            A plain number is interpreted as Da.
         '''
-        self.lib.SetTolerance(self.handle, tol)
+        self.CheckHandle()
+        tol = as_tolerance(tol)
+        if not self.lib.SetToleranceWithUnit(self.handle, tol.value, _UNIT_IDS[tol.unit]):
+            raise ValueError(f"M2aia rejected the tolerance {tol!r}.")
 
-    def GetTolerance(self) -> np.float32:
+    def GetTolerance(self) -> Tolerance:
         '''
-        Get the current tolerance value.
+        Get the default tolerance (initially ``m2aia.ppm(10)``).
 
-        :return: np.float32
-            The current tolerance value.
+        :return: Tolerance
         '''
-        return self.lib.GetTolerance(self.handle)
+        self.CheckHandle()
+        unit_id = self.lib.GetToleranceUnit(self.handle)
+        unit = next(name for name, i in _UNIT_IDS.items() if i == unit_id)
+        return Tolerance(self.lib.GetToleranceValue(self.handle), unit)
 
 
     def GetYDataType(self):
@@ -497,15 +503,17 @@ class ImzMLReader(object):
         I.SetOrigin(origin)
         return I
 
-    def GetArray(self, center, tol, dtype=np.float32, squeeze: bool = False) -> np.ndarray:
+    def GetArray(self, center, tol: ToleranceLike = None, dtype=np.float32, squeeze: bool = False) -> np.ndarray:
         ''' Get the (ion) image data as numpy array.
         The pixel values are the pooled intensities (ie. pooling strategies like 
-        the 'Mean', 'Median', 'Maximum', or 'Sum') in the interval [center-tol, center+tol] of the spectra.
+        the 'Mean', 'Median', 'Maximum', or 'Sum') in the interval [center-h, center+h] of the spectra,
+        where h = tol.half_width(center).
 
         :return: Numpy array of size [x,y,z] with dtype=dtype.
 
         :param center: value on the x axis.
-        :param tol: tolerance for query points on the x axis around the center.
+        :param tol: half-width of the window, e.g. ``m2aia.ppm(5)`` or ``m2aia.Da(0.01)``.
+            A plain number is interpreted as Da. If None, :meth:`GetTolerance` is used.
         :param dtype: array element type [np.float32, np.float64].
         :param squeeze: Remove all dimensions if any is smaller or equals 1.
 
@@ -513,18 +521,21 @@ class ImzMLReader(object):
             TypeError: Image pixel type is not one of [np.float32, np.float64]
         '''
         self.CheckHandle()
+        tol = self.GetTolerance() if tol is None else as_tolerance(tol)
         xs = self.GetXAxis()
 
         if center < np.min(xs) or center > np.max(xs):
             raise ValueError("Center is out of x-axis range!", center, tol, dtype, squeeze)
 
+        half_width = float(tol.half_width(center))
+
         slice = np.zeros(self.GetShape()[::-1], dtype=dtype)
         if dtype == np.float32:
             self.lib.GetImageArrayFloat32(
-                self.handle, center, tol, slice.ctypes.data_as(POINTER(c_float)))
+                self.handle, center, half_width, slice.ctypes.data_as(POINTER(c_float)))
         elif dtype == np.float64:
             self.lib.GetImageArrayFloat64(
-                self.handle, center, tol, slice.ctypes.data_as(POINTER(c_double)))
+                self.handle, center, half_width, slice.ctypes.data_as(POINTER(c_double)))
         else:
             raise TypeError(
                 "Image pixel type is not one of [np.float32, np.float64].")
@@ -533,7 +544,7 @@ class ImzMLReader(object):
             return np.squeeze(slice)
         return slice
 
-    def GetImage(self, center, tol, dtype=np.float32) -> sitk.Image:
+    def GetImage(self, center, tol: ToleranceLike = None, dtype=np.float32) -> sitk.Image:
         ''' Get the (ion) image data as parameterized SimpleITK.Image.
         
         :meth:`m2aia.ImzMLReader.GetArray`
@@ -541,9 +552,9 @@ class ImzMLReader(object):
         :return: sitk.Image of size [x,y,z] with dtype=dtype.
 
         :param center: value on the x axis.
-        :param tol: tolerance for query points on the x axis around the center.
+        :param tol: half-width of the window, e.g. ``m2aia.ppm(5)`` or ``m2aia.Da(0.01)``.
+            A plain number is interpreted as Da. If None, :meth:`GetTolerance` is used.
         :param dtype: array element type [np.float32, np.float64].
-        :param squeeze: Remove all dimensions if any is smaller or equals 1.
 
         :raises:
             TypeError: Image pixel type is not one of [np.float32, np.float64]

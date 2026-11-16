@@ -1,6 +1,6 @@
 import ctypes
 import ctypes.util
-from ctypes import c_void_p, c_uint32, c_char_p, c_double, c_float, c_ushort, POINTER
+from ctypes import c_void_p, c_uint32, c_char_p, c_double, c_float, c_ushort, c_bool, POINTER
 import pathlib
 import platform
 import os
@@ -42,8 +42,9 @@ def _configure_signatures(lib):
     lib.SetNormalization.argtypes               = [H, c_char_p];                               lib.SetNormalization.restype               = None
     lib.SetIntensityTransformation.argtypes     = [H, c_char_p];                               lib.SetIntensityTransformation.restype     = None
     lib.SetPooling.argtypes                     = [H, c_char_p];                               lib.SetPooling.restype                     = None
-    lib.SetTolerance.argtypes                   = [H, c_float];                                lib.SetTolerance.restype                   = None
-    lib.GetTolerance.argtypes                   = [H];                                         lib.GetTolerance.restype                   = c_float
+    lib.SetToleranceWithUnit.argtypes           = [H, c_double, c_uint32];                     lib.SetToleranceWithUnit.restype           = c_bool
+    lib.GetToleranceValue.argtypes              = [H];                                         lib.GetToleranceValue.restype              = c_double
+    lib.GetToleranceUnit.argtypes               = [H];                                         lib.GetToleranceUnit.restype               = c_uint32
     lib.SetImageNormalization.argtypes          = [H, c_char_p];                               lib.SetImageNormalization.restype          = None
     lib.SetImageSmoothing.argtypes              = [H, c_char_p];                               lib.SetImageSmoothing.restype              = None
     lib.Update.argtypes                         = [H];                                         lib.Update.restype                         = None

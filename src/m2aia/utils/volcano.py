@@ -1,11 +1,12 @@
 import m2aia as m2
+from m2aia.Tolerance import ppm
 import numpy as np
 from scipy.stats import ttest_ind
 from mne.stats import fdr_correction
 
 
 def volcano_data(image: m2.ImzMLReader, mask: np.array, x):
-    data = image.GetArray(x, x*100*10e-6)
+    data = image.GetArray(x, ppm(1000))  # same window as the former x*100*10e-6
     A = data[mask==1]
     B = data[mask==2]
     return ttest_ind(A,B)[1], np.log2(np.mean(A)/np.mean(B))
