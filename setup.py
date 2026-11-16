@@ -7,7 +7,7 @@ import os
 with open("README.md", "r", encoding="utf-8") as fh:
     long_description = fh.read()
 
-VERSION = "0.6.0"
+VERSION = "2026.12.0"
 
 class bdist_wheel_plat(bdist_wheel):
     """Emit a platform-specific wheel tag based on the bundled binaries."""
@@ -30,7 +30,7 @@ setuptools.setup(
     cmdclass={"bdist_wheel": bdist_wheel_plat},
     author="Jonas Cordes",
     author_email="j.cordes@th-mannheim.de",
-    description="Provide interfaces for M²aia v2026.05",
+    description="Provide interfaces for M²aia v2026.12",
     long_description=long_description,
     long_description_content_type="text/markdown",
     url="https://m2aia.github.io/m2aia",
@@ -63,5 +63,9 @@ setuptools.setup(
           'SimpleITK',
           'wget'
       ],
+    extras_require={
+          'stats': ['scipy>=1.9', 'pandas>=1.5'],
+          'plot': ['matplotlib>=3.5'],
+      },
     
 )
