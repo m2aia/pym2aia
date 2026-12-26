@@ -206,8 +206,12 @@ class TestImageIO(TestCase):
         mean = self.Image.GetMeanSpectrum()
         self.assertTrue(np.all(mean >= 0))
 
+    def test_GetMaxSpectrum_GeqMeanSpectrum(self):
+        mean = self.Image.GetMeanSpectrum()
+        mx = self.Image.GetMaxSpectrum()
+        self.assertTrue(np.all(mx >= mean - 1e-6 * np.abs(mean)))
+
     def test_GetMaxSpectrum_NonNegativeAndNoNaN(self):
-        # The max spectrum is the single highest-intensity spectrum, not per-m/z maximum
         mx = self.Image.GetMaxSpectrum()
         self.assertTrue(np.all(mx >= 0))
         self.assertFalse(np.any(np.isnan(mx)))
@@ -232,8 +236,10 @@ class TestImageIO(TestCase):
     # --- Tolerance get/set ---
 
     def test_SetGetTolerance_RoundTrip(self):
-        self.Image.SetTolerance(np.float32(3.14))
-        self.assertAlmostEqual(float(self.Image.GetTolerance()), 3.14, places=4)
+        self.Image.SetTolerance(m2.ppm(3.5))
+        self.assertEqual(self.Image.GetTolerance(), m2.ppm(3.5))
+        self.Image.SetTolerance(m2.Da(0.25))
+        self.assertEqual(self.Image.GetTolerance(), m2.Da(0.25))
 
     # --- SpectrumIterator ---
 
