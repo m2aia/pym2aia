@@ -81,7 +81,7 @@ class SpectrumDataset(BaseDataSet):
         # Calculate the lower and upper bounds based on the index and tolerance
         center_value = xs[center_index]
         if is_ppm:
-            tol = xs[center_index] * tolerance * 10e-6
+            tol = xs[center_index] * tolerance * 1e-6
 
         lower_bound = center_value - tol
         upper_bound = center_value + tol
@@ -378,7 +378,7 @@ class IonImageDataset(BaseDataSet):
 
     def get_tolerance(self, c): 
         if self.tolerance_type == "ppm":
-            return c * self.tolerance * 10e-6
+            return c * self.tolerance * 1e-6
         else:
             return self.tolerance
 
