@@ -38,6 +38,13 @@ m2aia.ImageIO module
    :undoc-members:
    :show-inheritance:
 
+m2aia.Tolerance module
+----------------------
+
+.. automodule:: m2aia.Tolerance
+   :members:
+   :show-inheritance:
+
 m2aia.Library module
 --------------------
 
